@@ -1,0 +1,67 @@
+学习日志 · 2026-11-30 至 12-01（周一至周二）
+W11 开篇两天 · 主线：PyTorch 推理三件套 + MNIST 推理管线 · 主产出：PyTorch推理三件套-笔记.md / mnist.pth / predict.py
+一、这两天写了什么
+· 11/30：PyTorch 复习按"推理三件套最小预览"完成——Tensor 基本操作 / torch.load 加载模型 / model.eval() 推理模式，不铺开 10 例、不碰训练循环
+· 三件套由我讲透（选讲解而非看视频），各落一句记法：Tensor 管形状、load 管参数、eval 管模式；笔记存档 PyTorch推理三件套-笔记.md
+· 自检题当场答对："忘写 model.eval() 程序会报错吗？为什么？"——不报错，但同一张图两次输出不一样，因为 dropout 随机掐神经元
+· 12/1：MNIST 推理管线端到端跑通——下数据 → 跑 1 epoch 存 mnist.pth（33KB）→ predict.py 加载模型 → eval() → 读 test_digit.png → ToTensor + unsqueeze → no_grad 前向 → argmax 得 7，和真实标签对上
+· 环境确认：torch 2.15.0 + torchvision 0.29.2 在 /usr/local/bin/python3.15 可用
+· 边界用例：白图 blank_white.png 预测 2，10 个分数挤在一起（最高 3.76，无甩开项），是"模型没见过"的样子，符合预期
+· 工程目录定在 ~/Desktop/python/pytorch/速通版/mnist/，三个脚本 + 模型 + 两张测试图 + 笔记齐备
+二、这两天的知识点
+1. 复现和 PyTorch 分两条线：原表复现任务（numpy 重写 mAP/CMC）不用 PyTorch；predict.py 和真跑作者仓库（PyTorch 0.4.1）才要用
+2. 推理三件套：Tensor 管形状、load 管参数、eval 管模式
+3. Tensor 是带类型的多维数组，和 numpy 的 ndarray 是一家人；模型不认 PIL 图片，只认 Tensor
+4. ToTensor 干两件事：H×W×通道 → 通道×H×W，像素 0-255 缩到 0-1
+5. unsqueeze(0) 补 batch 维：(1,28,28) → (1,1,28,28)，模型永远期待 4 维输入
+6. torch.load 只带参数不带结构——state_dict 是"每层参数值"这张表；predict.py 里的 Net 必须和训练时一字不差，否则尺寸不匹配
+7. model.eval() 切推理模式：dropout 全开、BN 用全局统计，和 model.train() 是一对开关；不调的坑隐蔽——不报错，只是同一张图两次预测可能不同
+8. with torch.no_grad() 关梯度记录：推理不需要反向传播，省内存；忘了不算错只是浪费
+9. argmax 取的是 10 个分数里最大值的下标——每个位置对应一个数字的得分，不是"谁出现次数多"；下标=数字是训练时标签 0-9 对应 10 个输出位置的约定
+10. 训练循环五步：out=model(images) 猜 → loss 判错 → zero_grad 清账 → backward 算梯度 → step 调参；1 epoch = 6 万张全看一遍（938 批，batch=64）
+11. 白图分数分布平（无甩开项）是"没见过"的信号，和真图有 4.90 甩开其他形成对比
+三、正课 / 卡点全过程
+· 起点是一个定位问题："11/30 这个 PyTorch 复现论文用得到吗？我想寒假集中看网课"——分两条线讲清后，把 11/30 压缩成够用版三件套，训练那一大块留寒假网课系统学
+· 用户问"看视频还是你讲"，选我讲——几分钟讲透，不铺开分散的视频；三段讲完出自检题，当场答对，确认真懂
+· 12/1 先摸环境：torch 能用，但 Mac 上没数据、没模型——第一优先级变成先拿模型
+· 下载踩坑：torchvision 默认 ossci 源 SSL 校验失败、备胎 yann.lecun.com 404、curl 官方源 9.9MB 下到一半超时；测速发现 googleapis 快 5 倍，换源后台续传成功；raw 齐后跑 download=True 让 torchvision 解压，验证训练集 6 万 / 测试集 1 万，首图 (1,28,28) 标签 5
+· 路径调整：工程目录改到 ~/Desktop/python/pytorch/速通版/mnist/，旧文件移废纸篓，download_mnist.py 两处 root 和任务单路径同步改
+· train_minimal.py 填 4 空：download=False、batch_size=64、Linear(784,10)——第 1 空一开始填 True，纠正为 False（语义是"缺了才下"，下好了就该明确别联网）
+· train_minimal.py 首贴错：把 loader=DataLoader(...) 塞进 MNIST(...) 括号里，SyntaxError 括号未闭合，还误删 transform；引导自行修正——补右括号、loader 独立成行、transform 补回，跑通存出 mnist.pth
+· predict.py 一次通过：4 空填对，预测 7；两个概念题答偏——eval 说成"训练模型"、argmax 说成"出现次数最多"，当场纠正
+· 白图边界：预测 2，分数平，符合"没见过"预期；推理管线至此全线打通
+四、踩的坑 & 解决办法
+1. 认知坑（真坑，当场纠正）：以为"复现论文就要系统学 PyTorch"——实际原表复现内容是 numpy 活
+解决：分两条线讲清，把 11/30 压缩成够用版，训练留寒假
+2. 下载三连坑（真坑）
+现象：SSL CERTIFICATE_VERIFY_FAILED / yann.lecun.com 404 / curl 官方源 9.9MB 超时
+根因：Mac Python 证书链 + 备胎源失效 + 官方源慢
+解决：curl -k 从 googleapis 镜像下，后台续传；raw 齐后跑 download=True 让 torchvision 解压
+3. 括号嵌套坑（真坑，自修）
+现象：SyntaxError: '(' was never closed 指向 train_data=datasets.MNIST(
+根因：loader 那行塞进 MNIST 参数列表，MNIST 的右括号丢了
+解决：补右括号、loader 独立成行
+4. transform 误删（连带坑）
+现象：若不补，取出的图是 PIL 格式，model(images) 会 TypeError
+根因：填空时把 transform=transforms.ToTensor() 一起删了
+解决：加回 MNIST 参数里
+5. download 参数语义（概念纠偏）
+现象：数据已下好，第 1 空填了 True
+根因：把"能跑"当成"填对了"，忽略参数语义
+解决：填 False——语义是"缺了才下"，下好了就该明确不联网
+6. 概念偏差两处（非代码错）
+现象：eval 说成"训练模型"；argmax 说成"出现次数最多"
+根因：把推理模式和训练混了；把 10 个得分当成投票计数
+解决：eval 对 model.train()，是推理/考试模式；argmax 是 10 个分数取最大下标，下标=数字是训练约定
+7. import 副作用（提醒）
+现象：内联跑白图时多打一行"预测数字：7"
+根因：predict.py 顶层 print 在 import 时执行
+解决：无碍，知道来源即可；要严谨可加 if name == "main"
+五、这两天的收获
+★ 1. 定位清楚：复现主线不依赖 PyTorch，不必为它焦虑；PyTorch 只在推理脚本和跑原仓库时用——把"要不要学"想清楚，比多背几个 API 有用
+★ 2. 推理管线完整跑通：下数据 → 训模型 → 加载 → 预测，一条链自己走下来，输出 7 和真实标签对上
+★ 3. 三件套从"背定义"变成"讲得清"：Tensor 管形状、load 管参数、eval 管模式，自检题当场答对
+★ 4. 概念纠偏比代码通过更值：eval 的模式语义、argmax 的"分数不是次数"，说错说明理解还差一层，纠正后才算真懂
+5. 减法思维又用一次：训练/DataLoader/反向传播留寒假，现在只补推理缺口
+6. 下载坑自己绕过去了：测速换源 + 后台续传，没卡死在环境上
+7. 白图边界让"模型拿不准"看得见——分数分布平 vs 真图甩开，比抽象说"置信度"直观
